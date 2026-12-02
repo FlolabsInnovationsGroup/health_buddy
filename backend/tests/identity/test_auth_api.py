@@ -1,5 +1,6 @@
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.identity.models import Subject, SubjectLink, User
@@ -28,6 +29,14 @@ def register(api, **overrides):
     }
     payload.update(overrides)
     return api.post(REGISTER, payload, format="json")
+
+
+def register_verified(api, **overrides):
+    """Register, then mark the email verified, as the verification link would."""
+    response = register(api, **overrides)
+    assert response.status_code == 201
+    User.objects.update(email_verified_at=timezone.now())
+    return response
 
 
 def sign_in(api, email="ada@example.com", password=PASSWORD):
@@ -99,19 +108,19 @@ def test_register_is_public(api):
 
 
 def test_sign_in_returns_access_and_refresh_tokens(api):
-    register(api)
+    register_verified(api)
     response = sign_in(api)
     assert response.status_code == 200
     assert set(response.json()) == {"access", "refresh"}
 
 
 def test_sign_in_is_case_insensitive_on_email(api):
-    register(api)
+    register_verified(api)
     assert sign_in(api, email="ADA@EXAMPLE.COM").status_code == 200
 
 
 def test_sign_in_rejects_wrong_password(api):
-    register(api)
+    register_verified(api)
     assert sign_in(api, password="wrong-password-123").status_code == 401
 
 
@@ -120,7 +129,7 @@ def test_sign_in_rejects_unknown_email(api):
 
 
 def test_sign_in_rejects_inactive_user(api):
-    register(api)
+    register_verified(api)
     User.objects.update(is_active=False)
     assert sign_in(api).status_code == 401
 
@@ -133,7 +142,7 @@ def test_me_requires_authentication(api):
 
 
 def test_me_returns_current_user_without_subject(api):
-    register(api)
+    register_verified(api)
     access = sign_in(api).json()["access"]
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
     response = api.get(ME)
@@ -149,14 +158,14 @@ def test_me_rejects_garbage_token(api):
 
 
 def test_refresh_token_is_not_accepted_as_access_token(api):
-    register(api)
+    register_verified(api)
     refresh = sign_in(api).json()["refresh"]
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh}")
     assert api.get(ME).status_code == 401
 
 
 def test_access_token_stops_working_when_user_is_deactivated(api):
-    register(api)
+    register_verified(api)
     access = sign_in(api).json()["access"]
     User.objects.update(is_active=False)
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
@@ -173,7 +182,7 @@ def test_access_token_is_short_lived(settings):
 
 
 def test_refresh_rotates_and_revokes_the_old_refresh_token(api):
-    register(api)
+    register_verified(api)
     old_refresh = sign_in(api).json()["refresh"]
 
     first = api.post(REFRESH, {"refresh": old_refresh}, format="json")
@@ -185,7 +194,7 @@ def test_refresh_rotates_and_revokes_the_old_refresh_token(api):
 
 
 def test_logout_revokes_the_refresh_token(api):
-    register(api)
+    register_verified(api)
     refresh = sign_in(api).json()["refresh"]
     assert api.post(LOGOUT, {"refresh": refresh}, format="json").status_code == 200
     assert api.post(REFRESH, {"refresh": refresh}, format="json").status_code == 401
