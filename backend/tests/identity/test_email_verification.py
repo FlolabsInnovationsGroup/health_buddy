@@ -99,9 +99,7 @@ def test_a_failed_registration_sends_nothing(api, commit):
 def test_email_failure_does_not_break_registration_and_is_logged_without_the_address(
     api, commit, caplog
 ):
-    with mock.patch(
-        "apps.identity.emails.send_mail", side_effect=OSError("refused ada@example.com")
-    ):
+    with mock.patch("apps.common.mail.send_mail", side_effect=OSError("refused ada@example.com")):
         with caplog.at_level(logging.ERROR), commit():
             response = register(api)
     assert response.status_code == 201

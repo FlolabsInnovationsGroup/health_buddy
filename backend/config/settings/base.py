@@ -81,7 +81,7 @@ REST_FRAMEWORK = {
     # Only views that declare a throttle_scope are limited. The auth endpoints use "auth",
     # to slow down password guessing and mass sign-ups.
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"auth": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"auth": "10/min", "invitations": "30/hour"},
 }
 
 # --- Tokens ---------------------------------------------------------------------
@@ -113,6 +113,7 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Health Buddy <no-reply@l
 # Where the web app lives. Verification links point at it.
 FRONTEND_BASE_URL = env("FRONTEND_BASE_URL", default="http://localhost:3000")
 EMAIL_VERIFICATION_HOURS = env.int("EMAIL_VERIFICATION_HOURS", default=24)
+INVITATION_DAYS = env.int("INVITATION_DAYS", default=7)
 
 # --- Passwords ------------------------------------------------------------------
 AUTH_PASSWORD_VALIDATORS = [
