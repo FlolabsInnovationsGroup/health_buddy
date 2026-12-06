@@ -43,6 +43,9 @@ class User(AbstractBaseUser):
     # We record that the person confirmed they are 18 or older, and when. We do not
     # store a date of birth.
     adult_attested_at = models.DateTimeField(null=True, blank=True)
+    # When the person proved they own this email address. Sign-in is refused until it is set.
+    # Only the time is stored, never the verification token.
+    email_verified_at = models.DateTimeField(null=True, blank=True)
 
     objects = UserManager()
 

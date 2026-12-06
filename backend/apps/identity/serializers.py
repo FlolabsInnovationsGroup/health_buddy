@@ -1,4 +1,6 @@
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import User
 
@@ -18,3 +20,31 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ["id", "email", "display_name", "date_joined"]
         read_only_fields = fields
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=512)
+
+
+class ResendVerificationSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class VerifiedTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Sign-in works only after the email address is verified.
+
+    This runs after the password has been checked and before any token is issued or
+    last_login is recorded, so the specific message is shown only to someone who knows
+    the password.
+    """
+
+    @classmethod
+    def get_token(cls, user):
+        if user.email_verified_at is None:
+            raise AuthenticationFailed(
+                {
+                    "detail": "Verify your email address before signing in.",
+                    "code": "email_not_verified",
+                }
+            )
+        return super().get_token(user)

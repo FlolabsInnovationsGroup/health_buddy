@@ -10,7 +10,13 @@ from rest_framework_simplejwt.views import (
 )
 
 from . import services
-from .serializers import RegisterSerializer, UserSerializer
+from .serializers import (
+    RegisterSerializer,
+    ResendVerificationSerializer,
+    UserSerializer,
+    VerifiedTokenObtainPairSerializer,
+    VerifyEmailSerializer,
+)
 
 
 class RegisterView(APIView):
@@ -35,6 +41,8 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except services.EmailAlreadyRegistered:
+            # The caller gets the error. The account holder gets an email about the attempt.
+            services.notify_duplicate_registration(data["email"])
             return Response(
                 {"email": ["An account with this email already exists."]},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -44,6 +52,40 @@ class RegisterView(APIView):
         return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
 
 
+class VerifyEmailView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_scope = "auth"
+
+    def post(self, request):
+        serializer = VerifyEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            services.verify_email(serializer.validated_data["token"])
+        except services.InvalidVerificationToken:
+            return Response(
+                {"token": ["This verification link is invalid or has expired."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"detail": "Email verified. You can now sign in."})
+
+
+class ResendVerificationView(APIView):
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_scope = "auth"
+
+    def post(self, request):
+        serializer = ResendVerificationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.resend_verification_email(serializer.validated_data["email"])
+        # Same answer whether or not the address needs a link.
+        return Response(
+            {"detail": "If this address needs verification, a new link has been sent."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
 class MeView(APIView):
     def get(self, request):
         return Response(UserSerializer(request.user).data)
@@ -51,6 +93,7 @@ class MeView(APIView):
 
 class ThrottledTokenObtainPairView(TokenObtainPairView):
     throttle_scope = "auth"
+    serializer_class = VerifiedTokenObtainPairSerializer
 
 
 class ThrottledTokenRefreshView(TokenRefreshView):
